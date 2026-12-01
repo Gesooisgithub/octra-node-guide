@@ -11,9 +11,10 @@ something else, check [reference.md](reference.md).
 
 No commands. When ordering, make sure you get:
 
-- **4+ cores, 12+ GB RAM, 200+ GB disk**: the node peaks near 8 GB of memory and keeps
-  about 4 GB more in swap, so Step 2 also adds swap; its data is about 50 GB since the
-  November release started cleaning up the store, and an update needs 9 GiB free to build
+- **4+ cores, 12+ GB RAM, 200+ GB disk**: the node held 9.5 GB in memory 47 minutes after
+  a reboot (1 December), and over days it moves about 4 GB of its memory to swap, so Step 2
+  also adds swap; its data is about 50 GB since the November release started cleaning up
+  the store, and an update needs 9 GiB free to build
   ([numbers](reference.md#numbers-i-measured))
 - **Ubuntu 24.04** (or 22.04), not Debian
 - **A dedicated public IPv4 address**
@@ -255,8 +256,9 @@ If it refuses with `runtime binding mismatch; run controls/run.sh --rebind-runti
 octra run.sh --rebind-runtime
 ```
 
-**Now wait about 10 minutes without touching it.** The node replays history before it opens
-up. `rpc = unavailable` during this time is normal.
+**Now wait 10 to 30 minutes without touching it.** The node replays history before it opens
+up: 8 to 10 minutes on mine in mid November, 30 minutes after a reboot on 1 December.
+`rpc = unavailable` during this time is normal.
 
 Then:
 
@@ -278,6 +280,9 @@ nc -vz YOUR_SERVER_IP 19000
 ```
 
 **You should see:** the port is open.
+
+On Windows, in PowerShell: `Test-NetConnection YOUR_SERVER_IP -Port 19000`. **You should
+see:** `TcpTestSucceeded : True`.
 
 If it times out, fix it before going further: you cannot validate without this.
 ([what to check](reference.md#port-19000-is-not-reachable))
@@ -308,6 +313,9 @@ The claim is made through the Telegram bot **[@octradevbot](https://t.me/octrade
 
 Open it in Telegram, start it, and give it the `oct...` address from 13a when it asks.
 
+If the bot does not answer, the Octra website says to ask for devnet OCT in the developer
+chat, [@octradev](https://t.me/octradev). Give only your `oct...` address.
+
 ### 13c. Check they arrived
 
 ```bash
@@ -316,6 +324,9 @@ curl -s https://devnet.octrascan.io/rpc -H 'content-type: application/json' \
 ```
 
 **You should see:** `balance_raw` of at least `1000000`.
+
+The public server is sometimes busy. If it answers with an error that says `retry`, or with
+`error code: 502` or `504`, wait a minute and run the same command again.
 
 ---
 
@@ -379,6 +390,11 @@ Wait two minutes, log back in, and run `octra stat.sh`. You should see `process 
 straight away; `rpc = ready` comes back after the same wait as in Step 11. (SSH says
 `Connection refused` for ~20 seconds during the reboot. Normal.)
 
+Every restart costs a validator some rewards. On 1 December a reboot cost my node about 45
+minutes without voting: it took 30 minutes to start, dropped out of the active set
+meanwhile, and came back by itself ([why](reference.md#bonded-and-ready-but-never-active)).
+After this test, reboot only when you need to.
+
 ---
 
 ## Step 16: Keep it updated
@@ -396,14 +412,17 @@ What you can see:
 
 - **`status = refused reason = release marker is expired`** and nothing else: there is no
   current notice. Nothing to do, check again later. This is the most common answer.
-- **`status = hold reason = release_channel_hold action = do_not_apply`** as the last line:
-  the team has paused the release. Do not apply, even if a line above says
-  `upgrade_available = True`.
+- **`status = hold`** as the last line, with any `action` other than `apply_upgrade`: do not
+  apply, even if a line above says `upgrade_available = True`. With
+  `reason = release_channel_hold` the team has paused the release. With
+  `reason = release_target_not_published` the code on GitHub does not match the notice yet.
+  Check again later.
 - **`upgrade_available = False`**: nothing to apply, even if the first line says
   `action = required` with a new `sequence` number. The team re-issues the notice when it
   expires, sometimes for the same code.
-- **`upgrade_available = True`** with no hold: apply it **the same day**. Do not plan around
-  the `expires_at` date on the first line: the rules can switch days before it.
+- **`upgrade_available = True`** and a last line of `status = pass gate = upgrade_diagnostic`,
+  or a hold that says `action = apply_upgrade`: apply it **the same day**. Do not plan
+  around the `expires_at` date on the first line: the rules can switch days before it.
   ([why](reference.md#updates-and-why-they-are-not-optional))
 
 ```bash
@@ -425,7 +444,13 @@ catch-up, when the log goes quiet for long stretches. That is normal.
 > **A validator may end with `status = installed reason = validator_entry_pending
 > action = leave_running` instead.** The update worked: the node is on the new version and
 > caught up, it is just not back in the active set yet. It rejoins **by itself**: do what
-> it says and leave it running. Do not re-enroll.
+> it says and leave it running. Do not re-enrol.
+
+> **It can also end with `status = pending`**, for example `reason = health_deadline
+> action = do_not_restart` when the node is not fully back within the hour, or with
+> `status = installed reason = peer_head_unavailable action = leave_running` after a
+> recovery release. Do not restart it: leave it running and look at `octra stat.sh` again
+> later.
 
 ---
 
@@ -452,6 +477,9 @@ curl -s https://devnet.octrascan.io/rpc -H 'content-type: application/json' \
 
 **You should see:** two numbers a few apart at most. If yours is hundreds behind and the gap
 keeps growing, see [reference.md](reference.md#node-stuck-behind-the-chain).
+
+If the second command prints nothing, the public server was busy. Run it again: on
+1 December it sometimes came back empty.
 
 ---
 

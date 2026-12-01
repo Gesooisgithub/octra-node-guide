@@ -15,8 +15,11 @@ setting fixes it.
 Then, in PowerShell:
 
 ```powershell
-curl https://api.ipify.org
+curl.exe https://api.ipify.org
 ```
+
+(`curl.exe`, not `curl`: in the older Windows PowerShell, plain `curl` is a different
+command.)
 
 **Compare the two numbers:**
 
@@ -36,7 +39,7 @@ Three options:
    specifically for a *public, dedicated* address: a "static" one that is still shared
    does not help.
 3. **Run without validating.** The node still works and still follows the chain, it just
-   never votes and never earns. Everything in this guide works except Step 6.
+   never votes and never earns. Skip Step 6, and in Step 7 skip vps.md Steps 12 to 14.
 
 Do not bother with port forwarding, UPnP, or dynamic DNS. They cannot deliver a packet
 that never arrives.
@@ -112,10 +115,13 @@ Four differences for a home machine:
   below.
 - In **Step 9**, use your public address for `--advertise`, or a dynamic DNS name if your
   address changes. Not your `192.168.x.x`.
-- Run every command with `sudo` in front, since you are not root.
-- **Wherever that guide says `sudo -iu octra`, type `sudo -H -u octra` instead**,
-  including inside the `octra` shortcut of Step 7. On WSL the `-iu` form can kill the node.
-  ([why](reference.md#wsl-keeps-shutting-the-distro-down))
+- Open a root shell first with `sudo -s` and paste the commands as they are. Putting `sudo`
+  in front of each line does not work for `cd`, for the variables in Step 9, or for the
+  lines that write a file with `>` or `tee`. Use `-s`, not `-i`: `sudo -i` opens a login
+  session, the same trap as the next point.
+- **Wherever that guide or reference.md says `sudo -iu octra`, type `sudo -H -u octra`
+  instead**, including inside the `octra` shortcut of Step 7. On WSL the `-iu` form can
+  kill the node. ([why](reference.md#wsl-keeps-shutting-the-distro-down))
 
 ---
 
@@ -143,8 +149,29 @@ a Task Scheduler task that runs at logon. ([details](reference.md#wsl-keeps-shut
 
 Four things must all be right. Skip this entirely if you are not validating.
 
-**1. Windows must see WSL's port.** Add a portproxy, or add `networkingMode=mirrored` under
-`[wsl2]` in the `.wslconfig` from Step 3 (then `wsl --shutdown`).
+**1. Windows must pass the port on to WSL.** I used a portproxy. In PowerShell as
+administrator:
+
+```powershell
+$wslip = (wsl.exe -d Ubuntu-24.04 -u root -- hostname -I).Trim().Split(' ')[0]
+netsh interface portproxy add v4tov4 listenport=19000 listenaddress=0.0.0.0 connectport=19000 connectaddress=$wslip
+```
+
+WSL gets a new address whenever it restarts (a Windows reboot or `wsl --shutdown`), so these
+two lines have to run again each time. I put them, with the Step 5 line, in a small `.ps1`
+file that a logon task runs with "Run with highest privileges" ticked: `netsh` needs
+administrator rights. My connection turned out to be CGNAT (Step 0), so I never saw a
+connection arrive through the portproxy.
+
+The other way is `networkingMode=mirrored` under `[wsl2]` in the `.wslconfig` from Step 3
+(then `wsl --shutdown`). The WSL docs say that in that mode a second firewall blocks
+incoming connections by default, so open 19000 there too:
+
+```powershell
+New-NetFirewallHyperVRule -Name Octra19000 -DisplayName "Octra 19000" -Direction Inbound -VMCreatorId '{40E0AC32-46A5-438A-A0B2-2B479E8F2E90}' -Protocol TCP -LocalPorts 19000
+```
+
+I did not try the mirrored way either.
 
 **2. Windows Firewall must allow it.** Create an inbound TCP rule for **19000**,
 and set the profile to **Any**:
@@ -169,10 +196,17 @@ the wrong machine after a reboot.
 ## Step 7: Finish
 
 Now do **[vps.md Steps 12 to 16](vps.md#step-12-check-you-are-reachable)**: check you are
-reachable, get tokens, enroll, make it survive, keep it updated.
+reachable, get tokens, enrol, make it survive, keep it updated. Work in a root shell again
+(`sudo -s`), as in Step 4. Not validating? Do only Steps 15 and 16.
+
+At home, run the Step 12 test from outside your network, for example from a friend's
+machine or an online open port checker. Many routers cannot reach their own public address
+from inside, so a test from your own network proves nothing.
 
 Step 15 (making it survive) applies to your PC too, with `sudo -H -u octra` in place of
-`sudo -iu octra`, as in Step 4.
+`sudo -iu octra`, as in Step 4. For its reboot test, restart Windows instead of running
+`systemctl reboot`, log in, and check that the logon task brought back the keepalive and
+the portproxy (`netsh interface portproxy show v4tov4`) before `octra stat.sh`.
 
 ---
 

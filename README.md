@@ -5,8 +5,17 @@ doing it end to end on real machines and writing down everything that went wrong
 
 Copy, paste, check the expected output, move to the next step.
 
-Node software: <https://github.com/octra-labs/lite_node>. This is unofficial community
+Node software: <https://github.com/octra-labs/lite_node>. Official docs:
+<https://docs.octra.org/validator-docs/running-a-node/>. This is unofficial community
 documentation, written from a real install.
+
+**About mainnet (1 December 2026).** Octra also runs a mainnet, with its own explorer at
+<https://octrascan.io>. This guide does not cover it: the node software ships only the
+devnet configuration, there is no mainnet release channel, and I found no public way to
+join it as a validator. Balances are separate, so the faucet's OCT exists only on the
+devnet. Mainnet epoch numbers are different too (about 2.54 million against 1.97 million),
+so always compare your node with <https://devnet.octrascan.io>, as the commands in this
+guide do.
 
 ---
 
@@ -44,7 +53,9 @@ every network step. You will not earn anything.
 3. **Never run two nodes with the same key.** It is the only way to lose your stake, and
    since November the address is then barred for good.
 4. **Back up your key before putting tokens on it.**
-5. **Being offline is not punished.** You just miss rewards while you are down.
+5. **Being offline is not punished.** Nothing is taken from your bond. You just earn
+   nothing until the node is back in the active set: about 45 minutes after a restart on
+   1 December.
 
 ---
 

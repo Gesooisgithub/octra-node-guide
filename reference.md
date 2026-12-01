@@ -12,7 +12,7 @@ You do not need to read this. Come here when something surprises you.
 
 | What you see | What it means |
 |---|---|
-| `rpc = unavailable` just after starting | Normal for about 10 minutes. It is replaying history, and if it was down for a while it catches up before it answers (17 more minutes after two hours down). Leave it alone: restarting in a panic means it never finishes. |
+| `rpc = unavailable` just after starting | Normal for 10 to 30 minutes (30 on mine after a reboot on 1 December). It is replaying history, and if it was down for a while it catches up before it answers (17 more minutes after two hours down). Leave it alone: restarting in a panic means it never finishes. |
 | `run.sh` says `runtime binding mismatch` | The node binary or source changed after it was configured (for example a manual rebuild). Use `octra run.sh --rebind-runtime`. |
 | Alarming events (`head_epoch = 41`, `.example` hosts) from `check.sh --tests` | Test fixtures, not your node. [Details below](#checksh-prints-alarming-nonsense). |
 | `p2p_connected = 0`, `round_peers = 0` | Usually fine. [Details below](#peer-counters-read-zero). |
@@ -20,7 +20,7 @@ You do not need to read this. Come here when something surprises you.
 | Port 19000 times out from outside | [Details below](#port-19000-is-not-reachable). |
 | Bonded and `ready` but never `active` | [Details below](#bonded-and-ready-but-never-active). |
 | `validator_active = false` with `validator_scheduled = true` | The node missed too many recent votes and sat out a snapshot. It comes back by itself at `validator_activation_epoch`. [Details below](#bonded-and-ready-but-never-active). |
-| `voting = disabled` with `voting_reason = not_ready` or `not_member` after a restart | Normal. It votes again once caught up and back in the set, usually 20 to 45 minutes. If it lasts hours, [check it is not stuck](#node-stuck-behind-the-chain). |
+| `voting = disabled` with `voting_reason = not_ready` or `not_member` after a restart | Normal. It votes again once caught up and back in the set, usually 20 to 45 minutes (45 on 1 December). If it lasts hours, [check it is not stuck](#node-stuck-behind-the-chain). |
 | `process = online` but `head_epoch` far behind the public chain | The node is stuck. [Details below](#node-stuck-behind-the-chain). |
 | "File not found" for a file that exists (Windows) | [PowerShell quoting](#windows-powershell-quoting). |
 | Node vanishes and nothing restarts it | The process manager was never handed to systemd. Do [vps.md Step 15](vps.md#step-15-make-it-survive). |
@@ -28,12 +28,12 @@ You do not need to read this. Come here when something surprises you.
 | Log looks frozen during an upgrade | Building takes minutes; the long quiet part is the restart and catch-up, when the tool prints only when something changes. Check with `octra stat.sh` or `ps -eo pid,pcpu,comm --sort=-pcpu \| head`. |
 | `upgrade.sh` says `status = refused reason = release marker is expired` | The release notice ran out and the team has not re-issued it yet. Your node is fine. [Details below](#updates-and-why-they-are-not-optional). |
 | New `sequence`, `action = required`, but `upgrade_available = False` | Nothing to apply: same code, re-issued notice. [Details below](#updates-and-why-they-are-not-optional). |
-| `upgrade.sh` says `status = hold reason = release_channel_hold` | The team has paused the release. Do not apply; check again later. |
+| `upgrade.sh` says `status = hold` with `action = do_not_apply` | Do not apply. `release_channel_hold` means the team has paused the release; `release_target_not_published` means the code on GitHub does not match the notice yet. Check again later. |
 | Node stuck on one epoch while the public chain moves on, soon after a release notice | It missed the switch to the new rules. Update now. [Details below](#updates-and-why-they-are-not-optional). |
 | `validator_entry_pending` / `leave_running` after an update | The update worked; the node rejoins the active set by itself. Leave it alone. |
-| Node restarted by itself early one morning, nothing wrong in the log | Ubuntu's automatic updates restarted it after a system library update (mine on 14 November). It comes back by itself. |
+| Node restarted by itself early one morning, nothing wrong in the log | Ubuntu's automatic updates restarted it after a system library update (mine on 14 November). It comes back by itself. For a validator it costs about 45 minutes of rewards (1 December). |
 | `enroll.sh status` shows `bond status = missing` | Harmless if it also shows `state = ready` and your bond. Your node only keeps recent history, and the bond transaction is older than that. |
-| Node restarts by itself every day or two, memory past 8 GB | The system is killing it for lack of memory. [Add swap](#memory-and-swap). |
+| Node restarts by itself every day or two, and `journalctl -k` shows `Out of memory` | The system is killing it for lack of memory. [Add swap](#memory-and-swap). |
 | Disk filling up | Run `octra storage.sh`. [Details below](#disk-keeps-growing). |
 
 ---
@@ -171,15 +171,16 @@ grep -rn PasswordAuthentication /etc/ssh/sshd_config /etc/ssh/sshd_config.d/
 
 ## Windows PowerShell quoting
 
-PowerShell strips double quotes when passing arguments to a program like `ssh`. So this
-arrives on the server mangled:
+Windows PowerShell 5.1, the one built into Windows, strips the inner double quotes when it
+passes an argument to a program like `ssh`. So this arrives on the server mangled:
 
 ```powershell
-ssh root@SERVER "sudo -iu octra sh -c "cd /opt/octra/libv_litecore && sh controls/stat.sh""
+ssh root@SERVER 'sudo -iu octra sh -c "cd /opt/octra/libv_litecore && sh controls/stat.sh"'
 ```
 
 The server ends up running `cd` on its own and then looking for the script in the wrong
-directory, giving you a "file not found" error for a file that plainly exists.
+directory, giving you a "file not found" error for a file that plainly exists. PowerShell 7.3
+and later pass the quotes on correctly, but the rule below works in all of them.
 
 **Always: double quotes outside, single quotes inside.**
 
@@ -258,9 +259,10 @@ octra storage.sh --prune-prior --yes
 with `rm -rf`, before the official tool existed. Use `storage.sh`.
 
 The one thing nothing cleans is the log file,
-`/opt/octra/libv_litecore/data/operator_logs/node.log`. It grows 45 to 50 MB a day: small
-next to the node's data, but it only goes up. If you need the space back, empty it while the
-node is stopped, as in [the recovery steps](#node-stuck-behind-the-chain).
+`/opt/octra/libv_litecore/data/operator_logs/node.log`. It grows 45 to 50 MB a day (mine was
+1.9 GB on 1 December): small next to the node's data, but it only goes up. If you need
+the space back, empty it while the node is stopped, as in
+[the recovery steps](#node-stuck-behind-the-chain).
 
 ---
 
@@ -283,7 +285,7 @@ octra stop.sh
 octra run.sh
 ```
 
-Wait 10 to 30 minutes and compare again. On my node the restart cleared the read error at once;
+Wait 30 to 45 minutes and compare again. On my node the restart cleared the read error at once;
 it still could not catch up, but only because it had been stuck for 28 hours.
 
 ### Behind by a day or more: re-sync from a snapshot
@@ -389,8 +391,10 @@ curl -s https://devnet.octrascan.io/rpc -H 'content-type: application/json' \
   -d '{"jsonrpc":"2.0","id":1,"method":"epoch_current","params":[]}'
 ```
 
+If the second command answers with an `error` that says `retry`, run it again.
+
 If the first number is higher than the `epoch_id` of the second, that is where the next
-switch happens. The network does about 320 epochs an hour. While a notice is on hold the
+switch happens. The network does about 310 epochs an hour. While a notice is on hold the
 number can still move (release 42 went from 1,842,000 to 1,845,000 before it shipped), so
 check again once the release is out.
 
@@ -399,7 +403,8 @@ and when it runs out the team re-issues it with a new number, sometimes pointing
 the same code you already run. Most notices say `action = required`, so that word alone
 tells you nothing. The line to read is further down: `upgrade.sh` compares the notice with
 what you are running and prints **`upgrade_available = True`** only when there is really
-something to apply.
+something to apply. Sequence 43 was one of those: issued on 19 November for the same code
+as release 42.
 
 **A notice can also say `action = hold`**: the team has paused the release. `upgrade.sh`
 then prints `status = hold reason = release_channel_hold action = do_not_apply`, and
@@ -408,12 +413,15 @@ then prints `status = hold reason = release_channel_hold action = do_not_apply`,
 **`status = refused reason = release marker is expired`** means the notice has run out and
 the new one is not out yet. Nothing is wrong with your node: it keeps running and never
 reads the notice. Try again later. It can stay that way for weeks: release 35's notice
-expired on 26 October and the next notice I saw came on 13 November.
+expired on 26 October and the next notice I saw came on 13 November, and sequence 43
+expired on 22 November with nothing newer by 1 December.
 
 **Why `--wait-seconds 3600`:** it is how long the tool waits for the restarted node to come
 back up and catch up with the network, and one hour is the tool's own default. For release
-42 my node needed 27 minutes, because it had been stopped for two hours. Getting back into
-the active set comes after that and is not part of the wait: a validator usually ends with
+42 my node needed 27 minutes, because it had been stopped for two hours. A plain restart
+took 30 minutes on 1 December, so after a long stop an update may need most of that hour.
+Getting back into the active set comes after that and is not part of the wait: a validator
+usually ends with
 `validator_entry_pending` and rejoins on its own, 13 minutes later in my case.
 
 **The build needs 9 GiB free** on the disk (what `df -h` shows as `9G`); below that,
@@ -426,7 +434,7 @@ About `runtime_match = False`, which looks alarming:
 - **Alongside `source_match = False`** it usually just means an update exists.
 
 **If you are already validating:** never re-run `--sync`, never edit
-`config/network.env`, never re-enroll. The upgrade handles the restart itself.
+`config/network.env`, never re-enrol. The upgrade handles the restart itself.
 
 ---
 
@@ -437,7 +445,9 @@ From the source, since the documentation is quiet on it:
 - **There is no downtime penalty.** The only slashable offence is `vote_conflict`:
   signing two different votes for the same epoch and round, which is what two nodes with one
   key end up doing. There is no evidence type for being absent. Being
-  offline costs you the rewards of the epochs you missed, nothing else.
+  offline costs you the rewards of the epochs you missed, plus about 15 minutes after you
+  are back, while it shows it is taking part again and waits to be put back in the set.
+  Nothing else.
 - **The only realistic way to lose your stake** is running two nodes with the same key.
   The whole bond is burned, and since 15 November the address is also removed from the set
   and can never bond again. When moving machines: stop the old one, verify it is stopped,
@@ -474,18 +484,18 @@ If your machine is wildly different from these, something is off.
 |---|---|
 | `install.sh --source-build` | ~6 minutes on 6 cores |
 | Update, start to finish | 31 minutes for release 42 (2.5 of them building), about an hour for release 35 |
-| State-sync snapshot | ~38 GB (still on 19 November) |
+| State-sync snapshot | ~38 GB (38.3 GB on 1 December) |
 | Restart to caught up, during an update | 27 minutes for release 42, after two hours stopped |
-| Back in the active set after a restart | 20 to 45 minutes, every time so far (40 on 15 November) |
+| Back in the active set after a restart | 20 to 45 minutes, every time so far (40 on 15 November, 45 after a reboot on 1 December) |
 | Re-sync with `recover.sh --replace-state` | ~45 minutes; needs ~115 GB free (October) |
 | Node data on disk | ~44 GB after the first sync (August), 77 GB by mid October, about 51 GB since release 42 cleans the store daily (19 November) |
-| Store clean-up (`pack_gc`), release 42 | Once a day, every ~8,200 epochs, 4 to 6.5 minutes |
+| Store clean-up (`pack_gc`), release 42 | About every 26 hours (~8,200 epochs), 4 to 6.5 minutes |
 | Memory, October releases | ~8 GB within half an hour of a restart, then climbing; on 12 GB with no swap the system killed it at about 9 GB |
-| Memory, release 42 | Peak 7.8 GB; after four days 5.4 GB in memory plus 4 GB in swap |
-| Log file growth | 45 to 50 MB/day since release 42, never rotated |
-| Start to `rpc = ready` | 8 to 10 minutes in November (releases 35 and 42), plus catch-up if it was behind (it was 2 to 3 in August) |
-| Epochs | About 320 an hour, one every 11 seconds |
-| Validator set | 51 to 55 validators, 630,000 to 672,000 OCT of bond in the active set (19 November) |
+| Memory, release 42 | Peak 7.8 GB in memory in its first days, 9.5 GB in memory 47 minutes after a reboot on 1 December; after four days 5.6 GB in memory plus 4 GB in swap (19 November), 4.5 GB plus 4 GB before that reboot |
+| Log file growth | 45 to 50 MB/day since release 42, never rotated; 1.9 GB on 1 December |
+| Start to `rpc = ready` | 8 to 10 minutes in mid November (releases 35 and 42; 2 to 3 in August), plus catch-up if it was behind. 30 minutes after a reboot on 1 December, 21 of them replaying the chain (7.6 minutes on 15 November): a bigger chain and the server swapping. |
+| Epochs | About 310 an hour, one every 11 to 12 seconds (325 an hour just after release 42, 307 on 1 December) |
+| Validator set | 51 to 55 validators, 630,000 to 672,000 OCT of bond in the active set (19 November); 50 to 54 and 625,000 to 682,000 OCT on 1 December |
 
 ---
 
@@ -518,12 +528,14 @@ swapon --show
 **You should see:** a line starting with `/swapfile file 8G`.
 
 Swap does not stop the growth. It gives the node several more gigabytes before the system
-steps in, and every update restarts it from a clean slate.
+steps in.
 
 With swap in place mine has not been killed since 13 October.
 
-Release 42 (15 November) peaks at about 7.8 GB, and after a few days keeps around 4 GB of
-the node in swap. The store clean-up, which now runs daily
+Release 42 (15 November) peaked at about 7.8 GB in memory in its first days. A restart does
+not bring it down: on 1 December it held 9.5 GB in memory 47 minutes after a reboot, with my
+server down to 1.8 GB of available memory. After a few days it keeps around 4 GB of the node
+in swap. The store clean-up, which now runs daily
 ([above](#disk-keeps-growing)), pushes more into swap in steps while it runs: +1.9 GB on
 16 November, +1 GB on 18 November, nothing on the 17th. On 19 November my server had 4.9 of
 its 8 GB of swap in use, and it also runs a small second node held under 3 GB, so yours may
@@ -558,10 +570,11 @@ claim to be. Everything below is something I added or changed, with the reason.
 | 16 | Note PowerShell quoting for Windows users | The failure mode is a misleading "file not found". |
 | 17 | Test for CGNAT before installing anything (home guide) | The README assumes a reachable host. Finding out at the end costs a day. |
 | 18 | Document the WSL distro-shutdown behaviour | It looks exactly like a crash loop. |
-| 19 | Add 8 GB of swap on the server | The README gives no memory figures. In October the node grew past 9 GB, and on a 12 GB server with no swap the system killed it every day or two. Release 42 peaks near 8 GB and keeps about 4 GB more in swap. |
+| 19 | Add 8 GB of swap on the server | The README gives no memory figures. In October the node grew past 9 GB, and on a 12 GB server with no swap the system killed it every day or two. Release 42 held 9.5 GB in memory after a reboot (1 December), and after a few days keeps about 4 GB of its memory in swap. |
 | 20 | Compare `head_epoch` with the public chain, and say when a restart is enough and when to re-sync | `stat.sh` reports `online` on a node that is a day behind. The README's recovery command needs ~115 GB free, which a 200 GB disk may not have spare. |
 | 21 | Raise WSL's memory limit (home guide) | By default WSL gets half the PC's memory, less than the node uses. |
 | 22 | Explain that rewards follow stake, and how to raise the bond | The README predates both. With the 1 OCT minimum a validator now earns close to nothing, and `bond_inc.sh` is not in the README. |
+| 23 | Ask for 4+ cores, 12+ GB of memory and 200+ GB of disk | The README suggests a Raspberry Pi and gives no figures. My node held 9.5 GB in memory 47 minutes after a reboot (1 December) and 9.6 GB counting swap after four days (19 November), its data is about 51 GB, and an update needs 9 GiB free to build. |
 
 ---
 
