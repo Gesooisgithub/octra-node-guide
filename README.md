@@ -15,7 +15,10 @@ devnet configuration, there is no mainnet release channel, and I found no public
 join it as a validator. Balances are separate, so the faucet's OCT exists only on the
 devnet. Mainnet epoch numbers are different too (about 2.54 million against 1.97 million),
 so always compare your node with <https://devnet.octrascan.io>, as the commands in this
-guide do.
+guide do. On 5 December the code on GitHub gained a commit marked "main net preview", with
+a tool to start a mainnet node from settings the team hands out. By 7 December there was
+still no release notice for it and no public configuration, so devnet validators have
+nothing to apply.
 
 ---
 

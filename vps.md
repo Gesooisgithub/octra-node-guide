@@ -12,7 +12,7 @@ something else, check [reference.md](reference.md).
 No commands. When ordering, make sure you get:
 
 - **4+ cores, 12+ GB RAM, 200+ GB disk**: the node held 9.5 GB in memory 47 minutes after
-  a reboot (1 December), and over days it moves about 4 GB of its memory to swap, so Step 2
+  a reboot (1 December), and over days it moves 4 to 7 GB of its memory to swap, so Step 2
   also adds swap; its data is about 50 GB since the November release started cleaning up
   the store, and an update needs 9 GiB free to build
   ([numbers](reference.md#numbers-i-measured))

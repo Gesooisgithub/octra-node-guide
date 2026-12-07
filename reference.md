@@ -31,7 +31,7 @@ You do not need to read this. Come here when something surprises you.
 | `upgrade.sh` says `status = hold` with `action = do_not_apply` | Do not apply. `release_channel_hold` means the team has paused the release; `release_target_not_published` means the code on GitHub does not match the notice yet. Check again later. |
 | Node stuck on one epoch while the public chain moves on, soon after a release notice | It missed the switch to the new rules. Update now. [Details below](#updates-and-why-they-are-not-optional). |
 | `validator_entry_pending` / `leave_running` after an update | The update worked; the node rejoins the active set by itself. Leave it alone. |
-| Node restarted by itself early one morning, nothing wrong in the log | Ubuntu's automatic updates restarted it after a system library update (mine on 14 November). It comes back by itself. For a validator it costs about 45 minutes of rewards (1 December). |
+| Node restarted by itself early one morning, nothing wrong in the log | Ubuntu's automatic updates restarted it after a system library update (mine on 14 November, and on 3 December for OpenSSL). It comes back by itself. For a validator it costs about 45 minutes of rewards (1 December; 49 minutes on 3 December). |
 | `enroll.sh status` shows `bond status = missing` | Harmless if it also shows `state = ready` and your bond. Your node only keeps recent history, and the bond transaction is older than that. |
 | Node restarts by itself every day or two, and `journalctl -k` shows `Out of memory` | The system is killing it for lack of memory. [Add swap](#memory-and-swap). |
 | Disk filling up | Run `octra storage.sh`. [Details below](#disk-keeps-growing). |
@@ -414,7 +414,7 @@ then prints `status = hold reason = release_channel_hold action = do_not_apply`,
 the new one is not out yet. Nothing is wrong with your node: it keeps running and never
 reads the notice. Try again later. It can stay that way for weeks: release 35's notice
 expired on 26 October and the next notice I saw came on 13 November, and sequence 43
-expired on 22 November with nothing newer by 1 December.
+expired on 22 November with nothing newer by 7 December.
 
 **Why `--wait-seconds 3600`:** it is how long the tool waits for the restarted node to come
 back up and catch up with the network, and one hour is the tool's own default. For release
@@ -491,7 +491,7 @@ If your machine is wildly different from these, something is off.
 | Node data on disk | ~44 GB after the first sync (August), 77 GB by mid October, about 51 GB since release 42 cleans the store daily (19 November) |
 | Store clean-up (`pack_gc`), release 42 | About every 26 hours (~8,200 epochs), 4 to 6.5 minutes |
 | Memory, October releases | ~8 GB within half an hour of a restart, then climbing; on 12 GB with no swap the system killed it at about 9 GB |
-| Memory, release 42 | Peak 7.8 GB in memory in its first days, 9.5 GB in memory 47 minutes after a reboot on 1 December; after four days 5.6 GB in memory plus 4 GB in swap (19 November), 4.5 GB plus 4 GB before that reboot |
+| Memory, release 42 | Peak 7.8 GB in memory in its first days, 9.5 GB in memory 47 minutes after a reboot on 1 December; after four days 5.6 GB in memory plus 4 GB in swap (19 November), 4.5 GB plus 4 GB before that reboot; 7.3 GB plus 7.2 GB after four and a half days (7 December) |
 | Log file growth | 45 to 50 MB/day since release 42, never rotated; 1.9 GB on 1 December |
 | Start to `rpc = ready` | 8 to 10 minutes in mid November (releases 35 and 42; 2 to 3 in August), plus catch-up if it was behind. 30 minutes after a reboot on 1 December, 21 of them replaying the chain (7.6 minutes on 15 November): a bigger chain and the server swapping. |
 | Epochs | About 310 an hour, one every 11 to 12 seconds (325 an hour just after release 42, 307 on 1 December) |
@@ -539,8 +539,20 @@ in swap. The store clean-up, which now runs daily
 ([above](#disk-keeps-growing)), pushes more into swap in steps while it runs: +1.9 GB on
 16 November, +1 GB on 18 November, nothing on the 17th. On 19 November my server had 4.9 of
 its 8 GB of swap in use, and it also runs a small second node held under 3 GB, so yours may
-need less. Keep the 8 GB of swap, and look at `free -h` now and then: if swap is nearly full,
-add more the same way.
+need less. On 7 December, four and a half days after an automatic restart, the node held
+7.3 GB in memory and 7.2 GB in swap, and the 8 GB of swap had been full for three days, with
+about 3.5 GB of memory still available and nothing killed. Keep the 8 GB of swap, and look
+at `free -h` now and then: if swap is nearly full, add more the same way. I did that on
+7 December, with a second file, while both nodes kept running:
+
+```bash
+fallocate -l 8G /swapfile2 && chmod 600 /swapfile2 && mkswap /swapfile2 && swapon /swapfile2
+echo '/swapfile2 none swap sw 0 0' >> /etc/fstab
+swapon --show
+```
+
+**You should see:** `/swapfile2 file 8G` under your first swap file. The system fills the
+first file before it touches the second.
 
 ---
 
